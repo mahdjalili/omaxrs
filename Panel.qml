@@ -60,14 +60,44 @@ Panel {
   Process {
     id: actionProc
     property var callback: null
+    property bool refreshingSubscriptions: false
+    property bool subscriptionTimedOut: false
     stdout: StdioCollector { waitForEnd: true }
-    onExited: function(exitCode) {
+    onStarted: if (refreshingSubscriptions) subscriptionDeadline.start()
+    onRunningChanged: if (!running && refreshingSubscriptions) {
+      // Quickshell emits runningChanged without exited when xrs fails to start.
+      refreshingSubscriptions = false
+      root.busy = false
+      root.statusMsg = "Could not start subscription refresh"
+    }
+    onExited: function(exitCode, exitStatus) {
+      if (refreshingSubscriptions) {
+        subscriptionDeadline.stop()
+        refreshingSubscriptions = false
+        if (subscriptionTimedOut) {
+          root.statusMsg = "Subscription refresh timed out"
+        } else if (exitCode === 0 && exitStatus === 0) {
+          root.statusMsg = "Subscription refresh finished"
+        } else {
+          root.statusMsg = "Subscription refresh failed"
+        }
+      }
       root.busy = false
       if (actionProc.callback) {
         actionProc.callback()
         actionProc.callback = null
       }
       root.refresh()
+    }
+  }
+
+  Timer {
+    id: subscriptionDeadline
+    interval: 60000
+    onTriggered: {
+      if (!actionProc.running) return
+      actionProc.subscriptionTimedOut = true
+      actionProc.signal(9) // SIGKILL the stalled xrs process.
     }
   }
 
@@ -98,6 +128,7 @@ Panel {
   }
 
   function pingNodes() {
+    if (actionProc.running) return
     root.statusMsg = "Testing node latency..."
     runCmd(["node", "ping"], function() {
       root.statusMsg = "Latency test finished"
@@ -105,10 +136,11 @@ Panel {
   }
 
   function updateSubs() {
+    if (actionProc.running) return
     root.statusMsg = "Updating subscriptions..."
-    runCmd(["sub", "update"], function() {
-      root.statusMsg = "Subscriptions updated"
-    })
+    actionProc.subscriptionTimedOut = false
+    actionProc.refreshingSubscriptions = true
+    runCmd(["sub", "update"])
   }
 
   function openTui() {

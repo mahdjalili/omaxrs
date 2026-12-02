@@ -78,7 +78,7 @@ The new plugin ID has separate bar placement and settings; existing widget setti
 | Select a server in the panel | Switch the active server. |
 | Toggle TUN | Change TUN mode through xrs. |
 | **Ping** | Test server latency. |
-| **Update** | Refresh subscriptions. |
+| **Update** | Refresh subscriptions. The refresh times out after 60 seconds so the proxy and TUN controls become available again. |
 | **TUI** | Open the xrs terminal interface in foot. |
 
 ## Update
